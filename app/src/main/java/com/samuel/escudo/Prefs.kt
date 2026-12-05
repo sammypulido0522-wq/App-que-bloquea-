@@ -161,6 +161,10 @@ object Lists {
     // Bloquea páginas para adultos y fuerza la búsqueda segura de Google y Bing.
     // No pone YouTube en "modo restringido": YouTube y TikTok funcionan normal para trabajar.
     const val PRIVATE_DNS_HOST = "adult-filter-dns.cleanbrowsing.org"
+    // Opción 2: bloquea anuncios Y contenido para adultos (pero pone YouTube en modo restringido).
+    const val PRIVATE_DNS_ADS = "family.adguard-dns.com"
+    /** DNS privados que Escudo acepta: todos bloquean contenido para adultos. */
+    val ALLOWED_DNS = setOf(PRIVATE_DNS_HOST, PRIVATE_DNS_ADS, "family-filter-dns.cleanbrowsing.org")
 
     /** Palabras que delatan contenido para adultos en dominios, direcciones web y nombres de apps. */
     val ADULT_WORDS = listOf(
@@ -239,6 +243,6 @@ object PrivateDns {
     fun ok(ctx: Context): Boolean {
         val mode = try { Settings.Global.getString(ctx.contentResolver, "private_dns_mode") } catch (e: Exception) { null }
         val host = try { Settings.Global.getString(ctx.contentResolver, "private_dns_specifier") } catch (e: Exception) { null }
-        return mode == "hostname" && host?.trim()?.lowercase() == Lists.PRIVATE_DNS_HOST
+        return mode == "hostname" && host?.trim()?.lowercase() in Lists.ALLOWED_DNS
     }
 }

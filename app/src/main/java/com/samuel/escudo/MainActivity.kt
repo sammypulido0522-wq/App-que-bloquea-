@@ -375,22 +375,25 @@ class MainActivity : Activity() {
     }
 
     private fun showDnsHelp() {
-        val host = Lists.PRIVATE_DNS_HOST
+        fun copy(host: String) {
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("DNS privado", host))
+            toast("Copiado: $host")
+            open(Intent(Settings.ACTION_WIRELESS_SETTINGS), Intent(Settings.ACTION_SETTINGS))
+        }
         AlertDialog.Builder(this)
             .setTitle("Poner el filtro de internet")
             .setMessage(
-                "1. Toca «Copiar dirección».\n" +
-                    "2. Ve a Ajustes > Conexiones > Más ajustes de conexión > DNS privado.\n" +
-                    "3. Elige «Nombre de host del proveedor de DNS privado», pega esto y toca Guardar:\n\n" +
-                    "$host\n\n" +
-                    "4. Vuelve a Escudo: debe salir ✅.\n\n" +
-                    "No es una VPN: tu internet sigue igual de rápido. Solo se bloquean los nombres de páginas para adultos."
+                "Elige una opción y toca su botón para copiar la dirección:\n\n" +
+                    "• SIN ANUNCIOS + adultos: ${Lists.PRIVATE_DNS_ADS}\n" +
+                    "  Bloquea anuncios y contenido para adultos. YouTube queda en modo restringido.\n\n" +
+                    "• SOLO adultos: ${Lists.PRIVATE_DNS_HOST}\n" +
+                    "  YouTube funciona normal, pero no quita anuncios.\n\n" +
+                    "Luego ve a Ajustes > Conexiones > Más ajustes de conexión > DNS privado > " +
+                    "«Nombre de host del proveedor de DNS privado», pega y toca Guardar.\n\n" +
+                    "No es una VPN: tu internet sigue igual de rápido."
             )
-            .setPositiveButton("Copiar dirección") { _, _ ->
-                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("DNS privado", host))
-                toast("Copiado: $host")
-                open(Intent(Settings.ACTION_WIRELESS_SETTINGS), Intent(Settings.ACTION_SETTINGS))
-            }
+            .setPositiveButton("Sin anuncios") { _, _ -> copy(Lists.PRIVATE_DNS_ADS) }
+            .setNeutralButton("Solo adultos") { _, _ -> copy(Lists.PRIVATE_DNS_HOST) }
             .setNegativeButton("Cerrar", null)
             .show()
     }
