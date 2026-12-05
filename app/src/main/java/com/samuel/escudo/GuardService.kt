@@ -2,6 +2,7 @@ package com.samuel.escudo
 
 import android.accessibilityservice.AccessibilityService
 import android.graphics.PixelFormat
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -85,20 +86,42 @@ class GuardService : AccessibilityService() {
             return
         }
 
+        // 3) Lo que escribes en el buscador de Chrome, otros navegadores, Google y Facebook
+        //    (también en modo incógnito). Si es para adultos: se borra y te saca de la app.
+        if (pkg in Lists.SEARCH_APPS && e.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) {
+            val typed = e.text?.joinToString(" ").orEmpty()
+            if (Lists.hasAdultWord(typed)) {
+                clearText(e.source)
+                block("Búsqueda bloqueada por Escudo", home = true)
+                return
+            }
+        }
+
         // Revisar el contenido de la pantalla, como máximo 3 veces por segundo
         if (now - lastScan < 300) return
         lastScan = now
         val root = rootInActiveWindow ?: return
 
-        // 3) Dirección web en los navegadores
+        // 4) Dirección web y buscador en los navegadores (también en incógnito)
+        if (pkg in Lists.SEARCH_APPS) {
+            val focused = try { root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) } catch (ex: Exception) { null }
+            val typed = focused?.text?.toString()
+            if (typed != null && Lists.hasAdultWord(typed)) {
+                clearText(focused)
+                block("Búsqueda bloqueada por Escudo", home = true)
+                return
+            }
+        }
         Lists.URL_BAR_IDS[pkg]?.let { id ->
-            val url = try {
-                root.findAccessibilityNodeInfosByViewId(id).firstOrNull()?.text?.toString()
+            val bar = try {
+                root.findAccessibilityNodeInfosByViewId(id).firstOrNull()
             } catch (ex: Exception) {
                 null
             }
+            val url = bar?.text?.toString()
             if (url != null && Lists.hasAdultWord(url)) {
-                block("Página bloqueada por Escudo", home = false)
+                clearText(bar)
+                block("Página bloqueada por Escudo", home = true)   // te saca del navegador
                 return
             }
             if (url != null && Schedule.blockedNow(this) && Lists.isSocialUrl(url)) {
@@ -114,7 +137,7 @@ class GuardService : AccessibilityService() {
             }
         }
 
-        // 4) Protección de Ajustes durante el compromiso
+        // 5) Protección de Ajustes durante el compromiso
         if (committed && (pkg in settingsPackages || pkg.contains("settings"))) {
             val text = screenText(root)
             val appName = getString(R.string.app_name).lowercase()
@@ -123,6 +146,17 @@ class GuardService : AccessibilityService() {
             if (aboutEscudo || dangerScreen) {
                 block("Escudo sigue activo: faltan ${Commit.format(Commit.remaining(this))}", home = true)
             }
+        }
+    }
+
+    /** Borra el texto de un buscador para que al volver no siga ahí. */
+    private fun clearText(node: AccessibilityNodeInfo?) {
+        if (node == null || !node.isEditable) return
+        try {
+            val args = Bundle()
+            args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "")
+            node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        } catch (ex: Exception) {
         }
     }
 

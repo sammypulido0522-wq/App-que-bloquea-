@@ -166,7 +166,19 @@ object Lists {
     val ADULT_WORDS = listOf(
         "porn", "xvideos", "xnxx", "xhamster", "redtube", "youporn", "onlyfans", "brazzers",
         "hentai", "chaturbate", "stripchat", "camsoda", "bongacams", "livejasmin", "rule34",
-        "spankbang", "eporner", "xxx", "nsfw", "tube8", "fapello", "erome", "motherless", "beeg"
+        "spankbang", "eporner", "xxx", "nsfw", "tube8", "fapello", "erome", "motherless", "beeg",
+        // Búsquedas en español e inglés (sin tildes: el texto se normaliza antes de revisar)
+        "sexo", "desnud", "nudes", "tetas", "milf", "fansly", "erotic", "camgirl", "webcam sex", "sex cam",
+        "follando", "mamada", "cachonda", "hot nude", "naked"
+    )
+
+    /** Apps donde se revisa lo que escribes en el buscador. YouTube y TikTok no están: son para trabajar. */
+    val SEARCH_APPS = setOf(
+        "com.android.chrome", "com.chrome.beta", "com.chrome.dev", "com.sec.android.app.sbrowser",
+        "org.mozilla.firefox", "com.brave.browser", "com.microsoft.emmx", "com.opera.browser",
+        "com.opera.mini.native", "com.opera.gx", "com.duckduckgo.mobile.android", "com.UCMobile.intl",
+        "com.kiwibrowser.browser", "com.vivaldi.browser", "com.mi.globalbrowser",
+        "com.google.android.googlequicksearchbox", "com.facebook.katana", "com.facebook.lite"
     )
 
     /** Servidores de "DNS seguro" que permitirían saltarse el filtro desde el navegador. */
@@ -203,7 +215,9 @@ object Lists {
     )
 
     fun hasAdultWord(text: String): Boolean {
-        val t = text.lowercase()
+        val t = java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")      // quita tildes: "erótico" -> "erotico"
+            .replace('+', ' ').replace("%20", " ") // búsquedas en la dirección web: "q=sexo+gratis"
         return ADULT_WORDS.any { t.contains(it) }
     }
 
