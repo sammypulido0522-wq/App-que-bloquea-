@@ -2,9 +2,9 @@
 
 App gratis para Android que bloquea contenido para adultos y te ayuda a cumplir un compromiso (1 hora de prueba, 7 o 30 días).
 
-- **Filtro de internet:** bloquea páginas para adultos en todos los navegadores. Usa un DNS familiar (CleanBrowsing Family, y AdGuard Family de respaldo) que también fuerza la búsqueda segura en Google, YouTube y Bing. Funciona como una "VPN" local, pero tu tráfico no pasa por ningún servidor nuestro: solo se revisan los nombres de las páginas.
+- **Filtro de internet SIN VPN:** usa el "DNS privado" de Android con el filtro para adultos de CleanBrowsing (`adult-filter-dns.cleanbrowsing.org`). Bloquea páginas para adultos en Chrome, Facebook y todas las apps, y fuerza la búsqueda segura en Google y Bing. YouTube y TikTok funcionan normal (sin modo restringido). Durante el compromiso, Escudo no deja abrir la pantalla del DNS privado para cambiarlo.
 - **Apps para adultos:** las cierra.
-- **Redes sociales por horario:** Instagram, TikTok, Facebook, X, Snapchat, Threads, Reddit y Pinterest.
+- **Redes sociales por horario:** Instagram, Facebook, X, Snapchat, Threads, Reddit y Pinterest. YouTube y TikTok nunca se bloquean.
 - **Compromiso:** mientras dura no se puede apagar el filtro, quitar los permisos ni desinstalar la app. Tiene una salida con espera y, si quieres, un código que guarda un amigo de confianza.
 
 ## Honestidad

@@ -157,9 +157,10 @@ object Schedule {
 
 /** Listas de bloqueo. Todo se revisa dentro del celular. */
 object Lists {
-    // DNS familiares: bloquean contenido adulto y fuerzan la búsqueda segura de Google, YouTube y Bing.
-    const val UPSTREAM_MAIN = "185.228.168.168"   // CleanBrowsing Family
-    const val UPSTREAM_BACKUP = "94.140.14.15"    // AdGuard Family
+    // Filtro de internet SIN VPN: el "DNS privado" de Android apunta al filtro para adultos de CleanBrowsing.
+    // Bloquea páginas para adultos y fuerza la búsqueda segura de Google y Bing.
+    // No pone YouTube en "modo restringido": YouTube y TikTok funcionan normal para trabajar.
+    const val PRIVATE_DNS_HOST = "adult-filter-dns.cleanbrowsing.org"
 
     /** Palabras que delatan contenido para adultos en dominios, direcciones web y nombres de apps. */
     val ADULT_WORDS = listOf(
@@ -178,20 +179,16 @@ object Lists {
         "use-application-dns.net"   // le dice a Firefox que no active su DNS propio
     )
 
-    /** IPs de esos servidores: su tráfico se manda al filtro y se descarta. */
-    val DOH_IPS = listOf(
-        "8.8.8.8", "8.8.4.4", "1.1.1.1", "1.0.0.1", "9.9.9.9", "149.112.112.112",
-        "94.140.14.14", "94.140.15.15", "208.67.222.222", "208.67.220.220"
-    )
 
     val SOCIAL_PACKAGES = setOf(
-        "com.instagram.android", "com.zhiliaoapp.musically", "com.ss.android.ugc.trill",
+        // TikTok y YouTube NO están aquí: se usan para trabajar.
+        "com.instagram.android",
         "com.facebook.katana", "com.facebook.lite", "com.twitter.android", "com.snapchat.android",
         "com.instagram.barcelona", "com.reddit.frontpage", "com.pinterest"
     )
 
     val SOCIAL_DOMAINS = listOf(
-        "instagram.com", "tiktok.com", "facebook.com", "x.com", "twitter.com",
+        "instagram.com", "facebook.com", "x.com", "twitter.com",
         "snapchat.com", "threads.net", "reddit.com", "pinterest.com"
     )
 
@@ -215,4 +212,19 @@ object Lists {
     fun isDoh(name: String) = DOH_HOSTS.any { matchesDomain(name, it) }
 
     fun isSocial(name: String) = SOCIAL_DOMAINS.any { matchesDomain(name, it) }
+
+    /** true si la dirección escrita en el navegador es de una red social bloqueada por horario. */
+    fun isSocialUrl(url: String): Boolean {
+        val host = url.lowercase().removePrefix("https://").removePrefix("http://").substringBefore('/').substringBefore(':')
+        return isSocial(host)
+    }
+}
+
+/** Revisa si el DNS privado del sistema está puesto en el filtro de Escudo. */
+object PrivateDns {
+    fun ok(ctx: Context): Boolean {
+        val mode = try { Settings.Global.getString(ctx.contentResolver, "private_dns_mode") } catch (e: Exception) { null }
+        val host = try { Settings.Global.getString(ctx.contentResolver, "private_dns_specifier") } catch (e: Exception) { null }
+        return mode == "hostname" && host?.trim()?.lowercase() == Lists.PRIVATE_DNS_HOST
+    }
 }

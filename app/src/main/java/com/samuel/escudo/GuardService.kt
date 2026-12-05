@@ -68,6 +68,9 @@ class GuardService : AccessibilityService() {
         if (now - lastTick > 20_000) {               // actualiza el contador del compromiso
             lastTick = now
             committed = Commit.isActive(this)
+            if (committed && !PrivateDns.ok(this)) {
+                Notify.alert(this, "El filtro de internet está apagado", "Abre Escudo y vuelve a poner el DNS privado.")
+            }
         }
 
         // 1) Redes sociales en horario bloqueado
@@ -96,6 +99,10 @@ class GuardService : AccessibilityService() {
             }
             if (url != null && Lists.hasAdultWord(url)) {
                 block("Página bloqueada por Escudo", home = false)
+                return
+            }
+            if (url != null && Schedule.blockedNow(this) && Lists.isSocialUrl(url)) {
+                block("Redes sociales bloqueadas hasta las ${Schedule.hm(Schedule.endMin(this))}", home = false)
                 return
             }
             if (committed) {
@@ -194,7 +201,7 @@ class GuardService : AccessibilityService() {
     override fun onUnbind(intent: android.content.Intent?): Boolean {
         Prefs.setFlag(this, "guard_on", false)
         if (Commit.isActive(this)) {
-            FilterVpnService.alert(this, "Se apagó la protección de Escudo", "Vuelve a activar Escudo en Accesibilidad.")
+            Notify.alert(this, "Se apagó la protección de Escudo", "Vuelve a activar Escudo en Accesibilidad.")
         }
         return super.onUnbind(intent)
     }

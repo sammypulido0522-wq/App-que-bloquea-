@@ -6,11 +6,12 @@ import android.app.AlertDialog
 import android.app.NotificationManager
 import android.app.TimePickerDialog
 import android.app.admin.DevicePolicyManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -42,10 +43,6 @@ class MainActivity : Activity() {
         val fix: () -> Unit
     )
 
-    companion object {
-        private const val REQ_VPN = 10
-    }
-
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var statusText: TextView
     private lateinit var countdown: TextView
@@ -63,7 +60,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        FilterVpnService.ensureChannels(this)
+        Notify.ensureChannels(this)
         buildUi()
         if (Build.VERSION.SDK_INT >= 33 && !Prefs.flag(this, "notif_asked") &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -88,14 +85,6 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         refresh()
-    }
-
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQ_VPN && resultCode == RESULT_OK) {
-            FilterVpnService.start(this)
-            handler.postDelayed({ refresh() }, 800)
-        }
     }
 
     // ---------- Interfaz ----------
@@ -142,8 +131,9 @@ class MainActivity : Activity() {
             label(
                 "• Escudo hace muy difícil quitar el bloqueo antes de tiempo, pero no imposible: el modo seguro de Android " +
                     "y el restablecimiento de fábrica siempre funcionan. Es para frenar impulsos, no una cárcel.\n" +
-                    "• Si algo falla (por ejemplo, te quedas sin internet), el modo seguro desactiva Escudo: mantén presionado " +
-                    "«Apagar» en el menú de apagado.\n" +
+                    "• Escudo NO usa VPN: tu internet funciona normal. El filtro es el «DNS privado» de Android.\n" +
+                    "• Si algún wifi no te deja navegar con el DNS privado, usa los datos móviles. En una emergencia, el modo " +
+                    "seguro (mantén presionado «Apagar») apaga Escudo y ahí puedes poner el DNS privado en «Automático».\n" +
                     "• Funciona mejor con alguien de confianza que te apoye.\n" +
                     "• Privacidad: todo se revisa dentro de tu celular. Escudo no guarda ni envía tu historial a ningún lado.\n" +
                     "• Úsala solo en tu propio celular, o en el de un menor con permiso y supervisión de sus padres.",
@@ -166,7 +156,7 @@ class MainActivity : Activity() {
 
     private fun updateHeader() {
         val committed = Commit.isActive(this)
-        val filter = FilterVpnService.running || Prefs.flag(this, "vpn_running")
+        val filter = PrivateDns.ok(this)
         statusText.text = when {
             filter && guardEnabled() -> "PROTEGIDO"
             filter -> "FILTRO ACTIVO · FALTA ACCESIBILIDAD"
@@ -258,7 +248,7 @@ class MainActivity : Activity() {
             return
         }
         val missing = mutableListOf<String>()
-        if (!(FilterVpnService.running || Prefs.flag(this, "vpn_running"))) missing += "el filtro de internet"
+        if (!PrivateDns.ok(this)) missing += "el filtro de internet (DNS privado)"
         if (!guardEnabled()) missing += "la accesibilidad"
         if (!adminActive()) missing += "el administrador"
         if (missing.isNotEmpty()) {
@@ -328,35 +318,20 @@ class MainActivity : Activity() {
     private fun adminActive(): Boolean =
         getSystemService(DevicePolicyManager::class.java).isAdminActive(ComponentName(this, AdminReceiver::class.java))
 
-    /** true si el "DNS privado" del sistema apunta a un DNS que no es familiar (eso se salta el filtro). */
-    private fun privateDnsBad(): Boolean {
-        val mode = Settings.Global.getString(contentResolver, "private_dns_mode") ?: return false
-        if (mode != "hostname") return false
-        val host = (Settings.Global.getString(contentResolver, "private_dns_specifier") ?: "").lowercase()
-        return !(host.contains("family") || host.contains("cleanbrowsing") || host.contains("adguard"))
-    }
-
     private fun buildChecks() {
         checksBox.removeAllViews()
         val list = mutableListOf<Check>()
         val nm = getSystemService(NotificationManager::class.java)
-        val filter = FilterVpnService.running || Prefs.flag(this, "vpn_running")
+        val filter = PrivateDns.ok(this)
 
         list += Check(nm.areNotificationsEnabled(), "Notificaciones", "Para avisarte si el filtro se apaga.", "Permitir") {
             open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
         }
-        list += Check(filter, "Filtro de internet", "Bloquea páginas para adultos en todos los navegadores y fuerza la búsqueda segura.", "Activar") {
-            val intent = VpnService.prepare(this)
-            if (intent != null) startActivityForResult(intent, REQ_VPN) else {
-                FilterVpnService.start(this)
-                handler.postDelayed({ refresh() }, 800)
-            }
-        }
-        val alwaysOn = Prefs.flag(this, "always_on") && Prefs.flag(this, "lockdown")
         list += Check(
-            filter && alwaysOn, "VPN siempre activa + bloquear sin VPN",
-            "Para que el filtro se encienda solo y no se pueda usar internet sin él.", "Cómo hacerlo"
-        ) { showVpnHelp() }
+            filter, "Filtro de internet (DNS privado)",
+            "Bloquea páginas para adultos en Chrome, Facebook y todas las apps, sin VPN. YouTube y TikTok funcionan normal.",
+            "Cómo hacerlo"
+        ) { showDnsHelp() }
         list += Check(guardEnabled(), "Accesibilidad", "Para bloquear apps, el horario de redes y proteger los ajustes.", "Cómo hacerlo") {
             showAccessibilityHelp()
         }
@@ -366,16 +341,8 @@ class MainActivity : Activity() {
                 .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, getString(R.string.admin_description))
             open(i)
         }
-        list += Check(!privateDnsBad(), "DNS privado apagado", "El DNS privado del sistema se salta el filtro. Ponlo en «Desactivado» o «Automático».", "Cómo hacerlo") {
-            AlertDialog.Builder(this)
-                .setTitle("DNS privado")
-                .setMessage("Ve a Ajustes > Conexiones > Más ajustes de conexión > DNS privado y elige «Desactivado» o «Automático».")
-                .setPositiveButton("Abrir Ajustes") { _, _ -> open(Intent(Settings.ACTION_WIRELESS_SETTINGS), Intent(Settings.ACTION_SETTINGS)) }
-                .setNegativeButton("Cerrar", null)
-                .show()
-        }
         val pm = getSystemService(PowerManager::class.java)
-        list += Check(pm.isIgnoringBatteryOptimizations(packageName), "Batería sin restricciones", "Para que el ahorro de batería no apague el filtro.", "Permitir") {
+        list += Check(pm.isIgnoringBatteryOptimizations(packageName), "Batería sin restricciones", "Para que el ahorro de batería no apague la protección.", "Permitir") {
             open(
                 Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")),
                 Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
@@ -407,17 +374,23 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun showVpnHelp() {
+    private fun showDnsHelp() {
+        val host = Lists.PRIVATE_DNS_HOST
         AlertDialog.Builder(this)
-            .setTitle("VPN siempre activa")
+            .setTitle("Poner el filtro de internet")
             .setMessage(
-                "1. Primero activa el «Filtro de internet» con el botón de arriba.\n" +
-                    "2. Ve a Ajustes > Conexiones > Más ajustes de conexión > VPN.\n" +
-                    "3. Toca el engranaje ⚙️ al lado de «Escudo».\n" +
-                    "4. Activa «VPN siempre activa» y «Bloquear conexiones sin VPN».\n\n" +
-                    "Escudo no es una VPN de verdad: tu internet no pasa por ningún servidor nuestro. Solo revisa los nombres de las páginas."
+                "1. Toca «Copiar dirección».\n" +
+                    "2. Ve a Ajustes > Conexiones > Más ajustes de conexión > DNS privado.\n" +
+                    "3. Elige «Nombre de host del proveedor de DNS privado», pega esto y toca Guardar:\n\n" +
+                    "$host\n\n" +
+                    "4. Vuelve a Escudo: debe salir ✅.\n\n" +
+                    "No es una VPN: tu internet sigue igual de rápido. Solo se bloquean los nombres de páginas para adultos."
             )
-            .setPositiveButton("Abrir ajustes de VPN") { _, _ -> open(Intent(Settings.ACTION_VPN_SETTINGS), Intent(Settings.ACTION_WIRELESS_SETTINGS)) }
+            .setPositiveButton("Copiar dirección") { _, _ ->
+                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("DNS privado", host))
+                toast("Copiado: $host")
+                open(Intent(Settings.ACTION_WIRELESS_SETTINGS), Intent(Settings.ACTION_SETTINGS))
+            }
             .setNegativeButton("Cerrar", null)
             .show()
     }
@@ -450,7 +423,7 @@ class MainActivity : Activity() {
         var end = Schedule.endMin(this)
 
         scheduleBox.addView(
-            label("Cierra Instagram, TikTok, Facebook, X, Snapchat, Threads, Reddit y Pinterest en este horario.", 13f, Colors.MUTED)
+            label("Cierra Instagram, Facebook, X, Snapchat, Threads, Reddit y Pinterest en este horario. YouTube y TikTok siguen funcionando.", 13f, Colors.MUTED)
         )
         val top = row()
         top.addView(

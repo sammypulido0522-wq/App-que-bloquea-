@@ -4,7 +4,6 @@ import android.app.admin.DeviceAdminReceiver
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.net.VpnService
 
 /** Administrador del dispositivo: obliga a un paso extra antes de desinstalar Escudo. */
 class AdminReceiver : DeviceAdminReceiver() {
@@ -20,7 +19,7 @@ class AdminReceiver : DeviceAdminReceiver() {
 
     override fun onDisabled(context: Context, intent: Intent) {
         if (Commit.isActive(context)) {
-            FilterVpnService.alert(
+            Notify.alert(
                 context, "Se desactivó el administrador de Escudo",
                 "Vuelve a abrir Escudo para activarlo otra vez."
             )
@@ -28,12 +27,9 @@ class AdminReceiver : DeviceAdminReceiver() {
     }
 }
 
-/** Al prender el celular, vuelve a encender el filtro si estaba activo. */
+/** Al prender el celular, actualiza el contador del compromiso. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         Commit.tick(context)
-        if (Prefs.flag(context, "filter_on") && VpnService.prepare(context) == null) {
-            FilterVpnService.start(context)
-        }
     }
 }

@@ -1,15 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Para reenviar las consultas de DNS al DNS familiar -->
-    <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Para detectar el "DNS privado" del sistema -->
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- Servicio del filtro siempre encendido -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Volver a encender el filtro al reiniciar -->
+    <!-- Actualizar el contador del compromiso al reiniciar -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Solo para la versión que se comparte como APK -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
@@ -40,22 +33,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Filtro de DNS: una VPN local que NO manda tu tráfico a ningún servidor propio -->
-        <service
-            android:name=".FilterVpnService"
-            android:exported="false"
-            android:foregroundServiceType="specialUse"
-            android:permission="android.permission.BIND_VPN_SERVICE">
-            <intent-filter>
-                <action android:name="android.net.VpnService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON"
-                android:value="true" />
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Filtro DNS local de contenido para adultos" />
-        </service>
 
         <!-- Bloqueo de apps, horario de redes y protección de Ajustes -->
         <service

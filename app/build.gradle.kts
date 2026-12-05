@@ -11,8 +11,8 @@ android {
         applicationId = "com.samuel.escudo"
         minSdk = 29          // Android 10 o más nuevo
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "2.0"
     }
 
     // Llave de firma fija para que las actualizaciones se instalen encima.
