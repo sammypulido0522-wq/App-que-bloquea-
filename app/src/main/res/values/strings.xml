@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Escudo</string>
+    <string name="guard_description">Escudo usa este permiso para bloquear apps para adultos, cerrar las redes sociales en tu horario y evitar que se quite el bloqueo antes de terminar tu compromiso. No guarda ni envía lo que ves en pantalla.</string>
+    <string name="admin_description">Agrega un paso extra para que no se pueda desinstalar Escudo por impulso.</string>
+</resources>
