@@ -214,6 +214,12 @@ class RingView(ctx: Context) : View(ctx) {
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Colors.ACCENT_LIGHT }
     private val box = RectF()
     private var shown = 0f
+    /** true mientras el anillo se está animando (el contador no lo interrumpe). */
+    var busy = false
+        private set
+
+    /** Deja el anillo en ese valor sin animar (para que la próxima animación parta de ahí). */
+    fun sync(p: Float) { shown = p.coerceIn(0f, 1f) }
 
     fun animateTo(p: Float) {
         val target = p.coerceIn(0f, 1f)
@@ -223,6 +229,10 @@ class RingView(ctx: Context) : View(ctx) {
             duration = 900
             interpolator = DecelerateInterpolator(2f)
             addUpdateListener { shown = it.animatedValue as Float; progress = shown }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationStart(a: android.animation.Animator) { busy = true }
+                override fun onAnimationEnd(a: android.animation.Animator) { busy = false }
+            })
             start()
         }
     }

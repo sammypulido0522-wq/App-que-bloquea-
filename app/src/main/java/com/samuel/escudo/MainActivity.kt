@@ -238,7 +238,7 @@ class MainActivity : Activity() {
                 daysLabel.text = if (d == 1L) "DÍA" else "DÍAS"
                 smallTime.text = String.format(Locale.US, "%02d h  %02d min  %02d s", h, m, sec)
                 val p = 1f - rem.toFloat() / total.toFloat()
-                if (animate) ring.animateTo(p) else ring.progress = p
+                if (animate) ring.animateTo(p) else if (!ring.busy) { ring.progress = p; ring.sync(p) }
                 ring.dim = false
                 val exit = Commit.exitRemaining(this)
                 countdownLabel.text = if (exit >= 0) "Pediste salir · se libera en ${Commit.format(exit)}"
@@ -249,7 +249,7 @@ class MainActivity : Activity() {
                 bigDays.text = "🏆"
                 daysLabel.text = "RETO GANADO"
                 smallTime.text = "Escudo sigue con candado"
-                if (animate) ring.animateTo(1f) else ring.progress = 1f
+                if (animate) ring.animateTo(1f) else if (!ring.busy) { ring.progress = 1f; ring.sync(1f) }
                 countdownLabel.text = "Tu contraseña ya está desbloqueada abajo"
                 countdownLabel.setTextColor(Colors.ACCENT_LIGHT)
             }
@@ -257,7 +257,7 @@ class MainActivity : Activity() {
                 bigDays.text = "—"
                 daysLabel.text = "SIN RETO"
                 smallTime.text = "Elige uno abajo"
-                if (animate) ring.animateTo(0f) else ring.progress = 0f
+                if (animate) ring.animateTo(0f) else if (!ring.busy) { ring.progress = 0f; ring.sync(0f) }
                 countdownLabel.text = "Empieza un reto de 7, 15, 31 o 90 días"
                 countdownLabel.setTextColor(Colors.MUTED)
             }
