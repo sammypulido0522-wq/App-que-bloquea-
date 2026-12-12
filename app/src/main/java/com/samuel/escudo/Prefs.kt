@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.os.SystemClock
 import android.provider.Settings
 import java.security.MessageDigest
+import java.security.SecureRandom
 import java.time.LocalTime
 import java.time.ZoneId
 
@@ -41,8 +42,12 @@ object Commit {
         var rem = p.getLong("c_rem", 0L) - delta
         var exitRem = p.getLong("c_exit_rem", -1L)
         if (exitRem >= 0) exitRem = (exitRem - delta).coerceAtLeast(0L)
-        if (rem <= 0L || exitRem == 0L) {
-            end(ctx)
+        if (rem <= 0L) {           // terminó el tiempo: ¡reto ganado!
+            finish(ctx, won = true)
+            return
+        }
+        if (exitRem == 0L) {       // se cumplió la espera de salida: reto perdido
+            finish(ctx, won = false)
             return
         }
         p.edit()
@@ -66,6 +71,9 @@ object Commit {
         val code = friendCode?.trim().orEmpty()
         Prefs.get(ctx).edit()
             .putBoolean("c_active", true)
+            .putBoolean("c_locked", false)
+            .putString("c_pw", newPassword())   // contraseña secreta: se revela solo al ganar el reto
+            .putInt("c_blocked", 0)
             .putLong("c_total", durationMs)
             .putLong("c_rem", durationMs)
             .putLong("c_exit_rem", -1L)
@@ -75,11 +83,15 @@ object Commit {
             .commit()
     }
 
-    /** Espera antes de poder salir: 5 min en la prueba de 1 hora, 24 h en 7 días, 48 h en 30 días. */
-    fun exitWait(ctx: Context): Long = when {
-        total(ctx) <= HOUR -> 5 * 60_000L
-        total(ctx) <= 7 * DAY -> DAY
-        else -> 2 * DAY
+    /** Espera antes de poder salir: 5 min (prueba), 24 h (7 días), 36 h (15), 48 h (31), 72 h (90). */
+    fun exitWait(ctx: Context): Long = waitFor(total(ctx))
+
+    fun waitFor(duration: Long): Long = when {
+        duration <= HOUR -> 5 * 60_000L
+        duration <= 7 * DAY -> DAY
+        duration <= 15 * DAY -> 36 * HOUR
+        duration <= 31 * DAY -> 2 * DAY
+        else -> 3 * DAY
     }
 
     fun requestExit(ctx: Context) {
@@ -97,17 +109,61 @@ object Commit {
     fun tryFriendCode(ctx: Context, code: String): Boolean {
         val saved = Prefs.get(ctx).getString("c_code", "").orEmpty()
         if (saved.isEmpty() || sha(code.trim()) != saved) return false
-        end(ctx)
+        finish(ctx, won = false)
         return true
     }
 
-    private fun end(ctx: Context) {
-        Prefs.get(ctx).edit()
+    /** Termina el reto y guarda el resultado. Si lo ganó, Escudo queda con candado hasta escribir la contraseña. */
+    private fun finish(ctx: Context, won: Boolean) {
+        val p = Prefs.get(ctx)
+        val pw = p.getString("c_pw", "").orEmpty()
+        val total = p.getLong("c_total", 0L)
+        val blocked = p.getInt("c_blocked", 0)
+        val entry = "${System.currentTimeMillis()},$total,${if (won) 1 else 0},$blocked"
+        val hist = (listOf(entry) + p.getString("s_hist", "").orEmpty().split(';').filter { it.isNotBlank() }).take(12)
+        val e = p.edit()
             .putBoolean("c_active", false)
             .putLong("c_rem", 0L)
             .putLong("c_exit_rem", -1L)
             .putString("c_code", "")
-            .commit()
+            .putString("s_hist", hist.joinToString(";"))
+        if (won) {
+            e.putBoolean("c_locked", pw.isNotEmpty())
+                .putInt("s_won", p.getInt("s_won", 0) + 1)
+                .putInt("s_streak", p.getInt("s_streak", 0) + 1)
+                .putLong("s_best", maxOf(p.getLong("s_best", 0L), total))
+        } else {
+            e.putBoolean("c_locked", false)
+                .putString("c_pw", "")
+                .putInt("s_lost", p.getInt("s_lost", 0) + 1)
+                .putInt("s_streak", 0)
+        }
+        e.commit()
+    }
+
+    /** Después de ganar, Escudo sigue protegiendo hasta que escribas la contraseña que te revela. */
+    fun isLocked(ctx: Context): Boolean = Prefs.get(ctx).getBoolean("c_locked", false)
+
+    /** true mientras el reto sigue o mientras Escudo tiene candado. */
+    fun isProtected(ctx: Context): Boolean = isActive(ctx) || isLocked(ctx)
+
+    /** La contraseña solo se puede ver cuando el reto ya se ganó. */
+    fun revealedPassword(ctx: Context): String? =
+        if (isLocked(ctx)) Prefs.get(ctx).getString("c_pw", "").orEmpty().ifEmpty { null } else null
+
+    fun unlock(ctx: Context, typed: String): Boolean {
+        val pw = revealedPassword(ctx) ?: return false
+        fun norm(s: String) = s.uppercase().filter { it.isLetterOrDigit() }
+        if (norm(typed) != norm(pw)) return false
+        Prefs.get(ctx).edit().putBoolean("c_locked", false).putString("c_pw", "").commit()
+        return true
+    }
+
+    private fun newPassword(): String {
+        val abc = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"   // sin letras que se confunden (0/O, 1/I/L)
+        val r = SecureRandom()
+        val s = (1..8).map { abc[r.nextInt(abc.length)] }.joinToString("")
+        return s.substring(0, 4) + "-" + s.substring(4)
     }
 
     private fun sha(s: String): String =
@@ -125,6 +181,34 @@ object Commit {
             else -> "$m min"
         }
     }
+}
+
+/** Estadísticas de los retos: ganados, perdidos, racha e intentos bloqueados. */
+object Stats {
+    fun won(ctx: Context) = Prefs.get(ctx).getInt("s_won", 0)
+    fun lost(ctx: Context) = Prefs.get(ctx).getInt("s_lost", 0)
+    fun streak(ctx: Context) = Prefs.get(ctx).getInt("s_streak", 0)
+    fun best(ctx: Context) = Prefs.get(ctx).getLong("s_best", 0L)
+    /** Intentos bloqueados en el reto actual. */
+    fun blockedNow(ctx: Context) = Prefs.get(ctx).getInt("c_blocked", 0)
+    fun blockedTotal(ctx: Context) = Prefs.get(ctx).getInt("s_blocked", 0)
+
+    fun addBlock(ctx: Context) {
+        val p = Prefs.get(ctx)
+        val e = p.edit().putInt("s_blocked", p.getInt("s_blocked", 0) + 1)
+        if (p.getBoolean("c_active", false)) e.putInt("c_blocked", p.getInt("c_blocked", 0) + 1)
+        e.apply()
+    }
+
+    class Entry(val whenMs: Long, val durationMs: Long, val won: Boolean, val blocked: Int)
+
+    fun history(ctx: Context): List<Entry> =
+        Prefs.get(ctx).getString("s_hist", "").orEmpty().split(';').mapNotNull {
+            val f = it.split(',')
+            if (f.size < 4) null else try {
+                Entry(f[0].toLong(), f[1].toLong(), f[2] == "1", f[3].toInt())
+            } catch (e: Exception) { null }
+        }
 }
 
 /** Horario en que se bloquean las redes sociales. */
@@ -182,7 +266,9 @@ object Lists {
         "org.mozilla.firefox", "com.brave.browser", "com.microsoft.emmx", "com.opera.browser",
         "com.opera.mini.native", "com.opera.gx", "com.duckduckgo.mobile.android", "com.UCMobile.intl",
         "com.kiwibrowser.browser", "com.vivaldi.browser", "com.mi.globalbrowser",
-        "com.google.android.googlequicksearchbox", "com.facebook.katana", "com.facebook.lite"
+        "com.google.android.googlequicksearchbox", "com.facebook.katana", "com.facebook.lite",
+        // Instagram y Threads: solo se bloquean búsquedas para adultos, la app funciona normal
+        "com.instagram.android", "com.instagram.barcelona"
     )
 
     /** Servidores de "DNS seguro" que permitirían saltarse el filtro desde el navegador. */
@@ -197,15 +283,13 @@ object Lists {
 
 
     val SOCIAL_PACKAGES = setOf(
-        // TikTok y YouTube NO están aquí: se usan para trabajar.
-        "com.instagram.android",
-        "com.facebook.katana", "com.facebook.lite", "com.twitter.android", "com.snapchat.android",
-        "com.instagram.barcelona", "com.reddit.frontpage", "com.pinterest"
+        // TikTok, YouTube, Facebook e Instagram NO están aquí: en Facebook e Instagram
+        // solo se bloquea el contenido para adultos (con el filtro de internet y el buscador).
+        "com.twitter.android", "com.snapchat.android", "com.reddit.frontpage", "com.pinterest"
     )
 
     val SOCIAL_DOMAINS = listOf(
-        "instagram.com", "facebook.com", "x.com", "twitter.com",
-        "snapchat.com", "threads.net", "reddit.com", "pinterest.com"
+        "x.com", "twitter.com", "snapchat.com", "reddit.com", "pinterest.com"
     )
 
     /** Barras de direcciones de los navegadores más comunes. */

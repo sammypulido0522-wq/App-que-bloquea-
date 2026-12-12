@@ -1,5 +1,5 @@
 <resources>
-    <color name="fondo">#FF050505</color>
-    <color name="acento">#FFFF1E2D</color>
-    <color name="icono_fondo">#FF0A0A0A</color>
+    <color name="fondo">#FF0A0C11</color>
+    <color name="acento">#FFD9B46C</color>
+    <color name="icono_fondo">#FF0A0C11</color>
 </resources>

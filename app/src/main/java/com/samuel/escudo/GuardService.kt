@@ -56,7 +56,7 @@ class GuardService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         Prefs.setFlag(this, "guard_on", true)
-        committed = Commit.isActive(this)
+        committed = Commit.isProtected(this)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -68,7 +68,7 @@ class GuardService : AccessibilityService() {
 
         if (now - lastTick > 20_000) {               // actualiza el contador del compromiso
             lastTick = now
-            committed = Commit.isActive(this)
+            committed = Commit.isProtected(this)
             if (committed && !PrivateDns.ok(this)) {
                 Notify.alert(this, "El filtro de internet está apagado", "Abre Escudo y vuelve a poner el DNS privado.")
             }
@@ -144,7 +144,11 @@ class GuardService : AccessibilityService() {
             val aboutEscudo = text.contains(appName) && dangerWords.any { text.contains(it) }
             val dangerScreen = dangerScreens.any { text.contains(it) }
             if (aboutEscudo || dangerScreen) {
-                block("Escudo sigue activo: faltan ${Commit.format(Commit.remaining(this))}", home = true)
+                block(
+                    if (Commit.isActive(this)) "Escudo sigue activo: faltan ${Commit.format(Commit.remaining(this))}"
+                    else "Escudo tiene candado. Ábrelo y escribe tu contraseña para quitarlo.",
+                    home = true
+                )
             }
         }
     }
@@ -187,23 +191,46 @@ class GuardService : AccessibilityService() {
     private fun block(message: String, home: Boolean) {
         lastAction = SystemClock.uptimeMillis()
         performGlobalAction(if (home) GLOBAL_ACTION_HOME else GLOBAL_ACTION_BACK)
+        Stats.addBlock(this)
         showOverlay(message)
     }
+
+    private val phrases = listOf(
+        "Las ganas pasan. Tu meta se queda.",
+        "Cada vez que dices no, te haces más fuerte.",
+        "Respira 10 segundos. Tú mandas.",
+        "Un día a la vez. Vas bien.",
+        "Tu yo del futuro te lo va a agradecer."
+    )
 
     /** Aviso a pantalla completa por 2,5 segundos. */
     private fun showOverlay(message: String) {
         handler.post {
             removeOverlay()
             val wm = getSystemService(WindowManager::class.java)
+            val active = Commit.isActive(this)
+            val n = Stats.blockedNow(this)
             val box = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setBackgroundColor(0xF0050505.toInt())
+                background = android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(0xF20A0C11.toInt(), 0xF5151A26.toInt(), 0xF20A0C11.toInt())
+                )
                 setPadding(dp(32), dp(32), dp(32), dp(32))
-                addView(label("🛡️", 64f).apply { gravity = Gravity.CENTER })
-                addView(label("Escudo", 28f, Colors.ACCENT, true).apply { gravity = Gravity.CENTER }, lp(top = dp(8)))
-                addView(label(message, 18f, Colors.WHITE).apply { gravity = Gravity.CENTER }, lp(top = dp(12)))
+                addView(label("🛡️", 60f).apply { gravity = Gravity.CENTER })
+                addView(label("ESCUDO", 14f, Colors.ACCENT, true).apply { gravity = Gravity.CENTER; letterSpacing = 0.3f }, lp(top = dp(10)))
+                addView(label(message, 21f, Colors.TEXT, true).apply { gravity = Gravity.CENTER }, lp(top = dp(14)))
+                if (active && n > 0) {
+                    addView(label("Intento bloqueado #$n de este reto", 14f, Colors.MUTED).apply { gravity = Gravity.CENTER }, lp(top = dp(10)))
+                }
+                addView(label(phrases[(n % phrases.size + phrases.size) % phrases.size], 15f, Colors.ACCENT_LIGHT).apply {
+                    gravity = Gravity.CENTER
+                    setTypeface(typeface, android.graphics.Typeface.ITALIC)
+                }, lp(top = dp(22)))
                 setOnClickListener { removeOverlay() }
+                alpha = 0f
+                animate().alpha(1f).setDuration(220).start()
             }
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
@@ -215,7 +242,7 @@ class GuardService : AccessibilityService() {
             try {
                 wm.addView(box, params)
                 overlay = box
-                handler.postDelayed({ removeOverlay() }, 2500)
+                handler.postDelayed({ removeOverlay() }, 2800)
             } catch (ex: Exception) {
             }
         }
@@ -234,7 +261,7 @@ class GuardService : AccessibilityService() {
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
         Prefs.setFlag(this, "guard_on", false)
-        if (Commit.isActive(this)) {
+        if (Commit.isProtected(this)) {
             Notify.alert(this, "Se apagó la protección de Escudo", "Vuelve a activar Escudo en Accesibilidad.")
         }
         return super.onUnbind(intent)
